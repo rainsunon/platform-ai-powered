@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: modern-ledger-postgres
+    environment:
+      POSTGRES_DB: modern_ledger
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - modern-ledger-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d modern_ledger"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  modern-ledger-pgdata:

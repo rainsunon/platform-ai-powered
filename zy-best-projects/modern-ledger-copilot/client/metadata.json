@@ -1,0 +1,6 @@
+{
+  "name": "Modern Ledger & Copilot",
+  "description": "Enterprise-grade general ledger and financial intelligence platform with React 19, Zustand, i18n, advanced PostgreSQL JSONB capabilities, and dual Java 25 / Python FastAPI backends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
