@@ -1,0 +1,15 @@
+.venv
+__pycache__
+main.py
+.pytest_cache
+*.sqlite3
+tests/evals/results
+.terraform
+*.tfstate
+*.tfstate.*
+*.tfvars
+DOCUMENTATION.md
+keys.py
+tfplan
+*.tfplan
+*_override.tf

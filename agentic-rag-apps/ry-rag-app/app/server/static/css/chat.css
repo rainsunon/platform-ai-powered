@@ -1,0 +1,267 @@
+/* The chat: its empty state, messages and composer. */
+
+/* ---------- empty state ---------- */
+
+.empty {
+  margin: auto;
+  max-width: 440px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.empty p { margin: 0 0 10px; font-size: 16px; }
+.empty .hint { font-size: 13.5px; color: var(--faint); margin: 0; }
+
+/* Example questions under the empty state; one click sends it. */
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.suggestion {
+  max-width: 100%;
+  padding: 8px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: rgba(46, 61, 99, .35);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s, transform .15s;
+}
+
+.suggestion:hover,
+.suggestion:focus-visible {
+  outline: none;
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.orb {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  margin: 0 auto 22px;
+}
+
+.orb span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  animation: ripple 3.2s ease-out infinite;
+}
+
+.orb span:nth-child(2) { border-color: var(--accent-2); animation-delay: 1.05s; }
+.orb span:nth-child(3) { border-color: var(--accent-3); animation-delay: 2.1s; }
+
+.orb::after {
+  content: "";
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-3), var(--accent), var(--accent-2));
+  animation: breathe 2.8s ease-in-out infinite;
+}
+
+@keyframes ripple {
+  from { transform: scale(.42); opacity: .85; }
+  to   { transform: scale(1);   opacity: 0; }
+}
+
+/* ---------- messages ---------- */
+
+.msg {
+  max-width: 680px;
+  width: fit-content;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: rise .28s cubic-bezier(.2, .8, .2, 1);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.msg.user {
+  margin-left: auto;
+  background: var(--user-bg);
+  border: 1px solid rgba(91, 140, 255, .3);
+  border-bottom-right-radius: 5px;
+}
+
+.msg.ai {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 5px;
+  box-shadow: var(--shadow-sm);
+}
+
+.msg.err {
+  background: rgba(255, 127, 138, .1);
+  border: 1px solid var(--err);
+  color: var(--err);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.thinking {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.thinking .dots {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.thinking-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.thinking-time {
+  font: 11px/1 var(--mono);
+  color: var(--faint);
+}
+
+.thinking i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  animation: bounce 1.2s ease-in-out infinite;
+}
+
+.thinking i:nth-child(1) { background: var(--accent-3); }
+.thinking i:nth-child(2) { background: var(--accent); animation-delay: .18s; }
+.thinking i:nth-child(3) { background: var(--accent-2); animation-delay: .36s; }
+
+@keyframes bounce {
+  0%, 60%, 100% { opacity: .3; transform: translateY(0) scale(.85); }
+  30%           { opacity: 1;  transform: translateY(-5px) scale(1); }
+}
+
+/* ---------- jump to the latest message ---------- */
+
+.jump {
+  position: absolute;
+  left: 50%;
+  top: -50px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--panel-solid);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  margin-left: -17px;
+  animation: rise .2s cubic-bezier(.2, .8, .2, 1);
+  transition: border-color .15s, color .15s;
+}
+
+.jump:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- composer ---------- */
+
+.composer {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.composer-hint {
+  font: 10.5px/1 var(--mono);
+  color: var(--faint);
+}
+
+.composer-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.composer textarea {
+  flex: 1;
+  resize: none;
+  max-height: 180px;
+  padding: 12px 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(16, 24, 44, .5);
+  color: inherit;
+  font: inherit;
+  transition: border-color .18s, box-shadow .18s;
+}
+
+.composer textarea::placeholder { color: var(--faint); }
+
+.composer textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 20px rgba(91, 140, 255, .18);
+}
+
+.composer-row button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  cursor: pointer;
+  transition: transform .16s, box-shadow .16s, opacity .16s;
+}
+
+.composer-row button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(91, 140, 255, .4);
+}
+
+.composer-row button:active:not(:disabled) { transform: translateY(0); }
+.composer-row button:disabled { opacity: .35; cursor: default; }
+
+/* While a run works the send button stops it. */
+#send .icon-stop { display: none; }
+#send[data-mode="stop"] .icon-send { display: none; }
+#send[data-mode="stop"] .icon-stop { display: block; }
+#send[data-mode="stop"] {
+  background: rgba(255, 127, 138, .16);
+  color: var(--err);
+  box-shadow: inset 0 0 0 1px rgba(255, 127, 138, .45);
+}
+#send[data-mode="stop"]:hover { box-shadow: inset 0 0 0 1px var(--err), 0 6px 18px rgba(255, 127, 138, .25); }

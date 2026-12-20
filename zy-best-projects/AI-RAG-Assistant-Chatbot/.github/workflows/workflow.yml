@@ -1,0 +1,157 @@
+name: CI / CD Pipeline for Lumina AI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: 20
+  NPM_CONFIG_LEGACY_PEER_DEPS: true
+
+jobs:
+  formatting:
+    name: "🔧 Format & Lint"
+    runs-on: ubuntu-latest
+    env:
+      FMT_LINT_B64: ${{ secrets.SCRIPT_FORMAT_LINT }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Decode & run format-lint
+        run: |
+          echo "$FMT_LINT_B64" | base64 --decode > fmt-lint.sh
+          chmod +x fmt-lint.sh
+          ./fmt-lint.sh
+
+  testing:
+    name: "🧪 Test"
+    runs-on: ubuntu-latest
+    needs: formatting
+    env:
+      TEST_B64: ${{ secrets.SCRIPT_TEST }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Decode & run tests
+        run: |
+          echo "$TEST_B64" | base64 --decode > test.sh
+          chmod +x test.sh
+          ./test.sh
+
+  build:
+    name: "🏗 Build"
+    runs-on: ubuntu-latest
+    needs: testing
+    env:
+      NODE_NO_WARNINGS: '1'
+      npm_config_loglevel: error
+      npm_config_audit: false
+      npm_config_fund: false
+      BUILD_B64: ${{ secrets.SCRIPT_BUILD }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Decode & run build
+        run: |
+          echo "$BUILD_B64" | base64 --decode > build.sh
+          chmod +x build.sh
+          npm ci --silent
+          NODE_NO_WARNINGS=1 ./build.sh &>/dev/null
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: |
+            server/dist
+            client/.next
+
+  docker:
+    name: "🐳 Build & Push Docker Images"
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v2
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push server image
+        uses: docker/build-push-action@v3
+        with:
+          context: server
+          file: server/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/lumina-server:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/lumina-server:latest
+          build-args: |
+            NODE_ENV=production
+
+      - name: Build & push client image
+        uses: docker/build-push-action@v3
+        with:
+          context: client
+          file: client/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/lumina-client:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/lumina-client:latest
+          build-args: |
+            NODE_ENV=production
+
+  deploy:
+    name: "🚀 Deploy to Vercel"
+    runs-on: ubuntu-latest
+    needs: docker
+    env:
+      DEPLOY_B64:   ${{ secrets.SCRIPT_DEPLOY }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Decode & run deploy
+        run: |
+          echo "$DEPLOY_B64" | base64 --decode > deploy.sh
+          chmod +x deploy.sh
+          ./deploy.sh
+
+  complete:
+    name: "🎉 Pipeline Complete"
+    runs-on: ubuntu-latest
+    needs: deploy
+    env:
+      COMPLETE_B64: ${{ secrets.SCRIPT_COMPLETE }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Decode & run complete
+        run: |
+          echo "$COMPLETE_B64" | base64 --decode > complete.sh
+          chmod +x complete.sh
+          ./complete.sh

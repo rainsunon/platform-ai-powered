@@ -1,0 +1,37 @@
+# DEPRECATED: This file is deprecated in favor of blue-green or canary deployment strategies
+# For production use, please use one of the following:
+# - Blue-Green: kubernetes/frontend-deployment-blue.yaml and kubernetes/frontend-deployment-green.yaml
+# - Canary: kubernetes/frontend-deployment-canary-stable.yaml and kubernetes/frontend-deployment-canary.yaml
+# See docs/DEPLOYMENT_GUIDE.md for detailed instructions
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-deployment
+  labels:
+    app: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: tictactoe-frontend:latest # Build and push this to a container registry
+          ports:
+            - containerPort: 3001
+          env:
+            - name: REACT_APP_BACKEND_URL
+              value: "http://backend-service:3000" # This service will route to the backend service
+          volumeMounts:
+            - name: frontend-code
+              mountPath: /app
+      volumes:
+        - name: frontend-code
+          hostPath:
+            path: /home/user/project/frontend

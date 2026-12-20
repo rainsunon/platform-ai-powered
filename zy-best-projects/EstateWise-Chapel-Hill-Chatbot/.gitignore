@@ -1,0 +1,35 @@
+/tmp
+/out-tsc
+
+/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+/.pnp
+.pnp.js
+
+.env
+backend/.env
+backend/node_modules
+
+docs-backend
+docs-frontend
+/mcp/node_modules/
+/mcp/dist/
+/agentic-ai/node_modules/
+/agentic-ai/dist/
+/deployment-control/node_modules/
+/deployment-control/dist/
+
+# SonarQube
+.scannerwork/
+sonar-report-task.txt
+
+# Snyk
+snyk-*.json
+
+# Security reports
+security-reports/
+coverage-reports/
+trivy-*.json
+/sre-dashboard/node_modules/

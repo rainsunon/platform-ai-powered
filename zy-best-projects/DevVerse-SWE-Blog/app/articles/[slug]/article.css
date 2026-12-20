@@ -1,0 +1,16 @@
+/* Article Page Styles */
+
+.fade-down-article {
+  padding: 2rem 0;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+  z-index: 1;
+}
+
+/* Reduce gap between date blockquote and the portal-injected meta */
+.fade-down-article .mdx-container blockquote:first-of-type {
+  margin-bottom: 0;
+}

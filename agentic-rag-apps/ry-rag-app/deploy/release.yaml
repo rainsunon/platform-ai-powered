@@ -1,0 +1,10 @@
+# The release this commit becomes once it is merged into main (see docs/release_process.md).
+# A pull request that changes what runs on AWS (app/, db/, requirements.txt, deploy/images/aws/,
+# deploy/pipeline/, deploy/terraform/modules/ or an AWS environment) raises the version and declares
+# the kind of change it carries (see docs/change_management.md):
+#   infrastructure: none | additive | breaking
+#   database:       none | expand | contract
+version: 2.1.0
+infrastructure: none
+database: none
+summary: Let the local environment run its models on Bedrock as well as Ollama, chosen with model_client

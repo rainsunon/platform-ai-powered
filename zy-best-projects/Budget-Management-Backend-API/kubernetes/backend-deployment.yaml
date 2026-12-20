@@ -1,0 +1,37 @@
+# DEPRECATED: This file is deprecated in favor of blue-green or canary deployment strategies
+# For production use, please use one of the following:
+# - Blue-Green: kubernetes/backend-deployment-blue.yaml and kubernetes/backend-deployment-green.yaml
+# - Canary: kubernetes/backend-deployment-canary-stable.yaml and kubernetes/backend-deployment-canary.yaml
+# See docs/DEPLOYMENT_GUIDE.md for detailed instructions
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-deployment
+  labels:
+    app: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: tictactoe-backend:latest # Build and push this to a container registry
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: "production"
+          volumeMounts:
+            - name: backend-code
+              mountPath: /app
+      volumes:
+        - name: backend-code
+          hostPath:
+            path: /home/user/project/backend

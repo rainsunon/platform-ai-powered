@@ -1,0 +1,126 @@
+/* The list of conversations. */
+
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  transition: background .15s, box-shadow .15s;
+  animation: slide .26s cubic-bezier(.2, .8, .2, 1);
+}
+
+.session-item:hover { background: rgba(133, 158, 214, .08); }
+
+/* Keyboard focus on a conversation outlines the whole row in the accent, instead of
+   the browser's ring around the title alone. */
+.session-open:focus-visible { outline: none; }
+.session-item:has(.session-open:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.session-item[data-active="1"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.session-item[data-active="1"]:has(.session-open:focus-visible) {
+  box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px var(--accent);
+}
+
+.session-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 9px 6px 9px 11px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-title {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-time {
+  font: 10.5px/1 var(--mono);
+  color: var(--faint);
+}
+
+.session-edit,
+.session-delete,
+.knowledge-delete {
+  flex: none;
+  margin-right: 6px;
+  opacity: 0;
+}
+
+.session-edit {
+  display: grid;
+  place-items: center;
+  margin-right: 0;
+  padding: 4px 6px;
+}
+
+/* Delete asks twice: the first click turns the button red and asks, the second
+   deletes. A conversation cannot be brought back, so one stray click must not do it. */
+.session-item:hover .session-edit,
+.session-edit:focus-visible,
+.session-item:hover .session-delete,
+.session-delete:focus-visible,
+.session-delete[data-confirm="1"],
+.knowledge-item:hover .knowledge-delete,
+.knowledge-delete:focus-visible,
+.knowledge-delete[data-confirm="1"] { opacity: 1; }
+
+.session-delete[data-confirm="1"],
+.knowledge-delete[data-confirm="1"] {
+  color: var(--err);
+  background: rgba(255, 127, 138, .12);
+}
+
+/* Renaming swaps the title for a field of the same size, so the row does not jump. */
+.session-item[data-editing="1"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.session-item[data-editing="1"] :is(.session-edit, .session-delete) { display: none; }
+
+.session-rename {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  margin: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: rgba(16, 24, 44, .5);
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  animation: fade .16s ease-out;
+}
+
+.session-rename:focus { outline: none; }
+
+/* While an answer is streaming the conversation it belongs to must stay on screen. */
+.app[data-busy="1"] .sessions {
+  opacity: .6;
+  pointer-events: none;
+}

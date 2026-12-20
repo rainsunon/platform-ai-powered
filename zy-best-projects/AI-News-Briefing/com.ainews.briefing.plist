@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  NOTE FOR OTHER USERS: every absolute path below is hardcoded for the
+  author's machine (user "davidnguyen"). launchd does NOT expand ~, $HOME,
+  or env vars in this file, so before `make install` (or copying to
+  ~/Library/LaunchAgents) you MUST replace ALL of these for your own setup:
+    - ProgramArguments  -> path to your briefing.sh
+    - StandardOutPath / StandardErrorPath -> your logs/ dir
+    - EnvironmentVariables > HOME -> your home directory
+    - EnvironmentVariables > PATH -> dirs holding claude/codex/gemini/copilot
+                                     (check with: which claude codex gemini copilot)
+  The PATH must contain the CLI engine binaries; under launchd the default
+  PATH is just /usr/bin:/bin, so the node/nvm and ~/.local/bin dirs are
+  listed explicitly or the engines won't be found.
+-->
+<dict>
+    <key>Label</key>
+    <string>com.ainews.briefing</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/davidnguyen/ai-news-briefing/briefing.sh</string>
+        <string>--catchup</string>
+    </array>
+
+    <!-- Punctual 08:00 PACIFIC run when the machine is awake.
+         launchd's StartCalendarInterval has no timezone field; it fires in the
+         HOST's local zone. briefing.sh pins the briefing's notion of "today"
+         and its 08:00 gate to AI_BRIEFING_TZ (default America/Los_Angeles), so
+         set the host times below to whatever maps to 08:00 in that zone on THIS
+         machine. The author's host is Asia/Ho_Chi_Minh (+07, no DST), where
+         08:00 Pacific is two host times across the year:
+           - 22:00 +07  == 08:00 PDT (summer, UTC-7)
+           - 23:00 +07  == 08:00 PST (winter, UTC-8)
+         Both fire daily; the Pacific guard runs only the one at/after 08:00
+         Pacific and skips the other (it lands at 07:00 Pacific, before the
+         gate). If your host clock IS the target zone, a single 08:00 entry is
+         fine. The 1800s StartInterval below is the wake / catch-up safety net so
+         a missed fire still runs within ~30 min. -->
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict>
+            <key>Hour</key>
+            <integer>22</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Hour</key>
+            <integer>23</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+    </array>
+
+    <!-- Catch-up: launchd fires a missed interval on the next wake. With
+         --catchup the script runs today only if not already done and it's
+         past 08:00, so a sleep-through-8am gets covered on wake the same day,
+         while a day the machine never opened is simply skipped. -->
+    <key>StartInterval</key>
+    <integer>1800</integer>
+
+    <key>StandardOutPath</key>
+    <string>/Users/davidnguyen/ai-news-briefing/logs/launchd-stdout.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/davidnguyen/ai-news-briefing/logs/launchd-stderr.log</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/davidnguyen/.local/bin:/Users/davidnguyen/.nvm/versions/node/v22.21.1/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <key>HOME</key>
+        <string>/Users/davidnguyen</string>
+        <key>AI_BRIEFING_MODEL</key>
+        <string>claude-sonnet-4-6</string>
+        <key>AI_BRIEFING_TZ</key>
+        <string>America/Los_Angeles</string>
+    </dict>
+</dict>
+</plist>

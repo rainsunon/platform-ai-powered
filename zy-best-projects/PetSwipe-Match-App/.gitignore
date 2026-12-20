@@ -1,0 +1,23 @@
+/tmp
+/out-tsc
+
+/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+/.pnp
+.pnp.js
+
+.vscode/*
+/backend/node_modules/
+/backend/.env
+/frontend/.env.local
+/.env.production
+/.env.production.local
+/dist/deployment/
+/terraform/backend.hcl
+/terraform/environments/*.tfvars
+/backend/dist
+
+# Agent session ephemera (JSONL is committed, but temp files are not)
+.agent-sessions/tmp/

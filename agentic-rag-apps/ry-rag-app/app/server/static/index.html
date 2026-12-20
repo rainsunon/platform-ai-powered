@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Ry-rag</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232fd4c8'/%3E%3Cstop offset='.5' stop-color='%235b8cff'/%3E%3Cstop offset='1' stop-color='%23a46bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='12' fill='url(%23g)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/panels.css">
+  <link rel="stylesheet" href="/static/css/chat.css">
+  <link rel="stylesheet" href="/static/css/trace.css">
+  <link rel="stylesheet" href="/static/css/forms.css">
+  <link rel="stylesheet" href="/static/css/gate.css">
+  <link rel="stylesheet" href="/static/css/account.css">
+  <link rel="stylesheet" href="/static/css/conversations.css">
+  <link rel="stylesheet" href="/static/css/sidebar.css">
+  <link rel="stylesheet" href="/static/css/agent.css">
+  <link rel="stylesheet" href="/static/css/documents.css">
+  <link rel="stylesheet" href="/static/css/answers.css">
+  <link rel="stylesheet" href="/static/css/dialog.css">
+  <link rel="stylesheet" href="/static/css/responsive.css">
+  <link rel="stylesheet" href="/static/css/motion.css">
+</head>
+<body>
+  <div id="particles-js" aria-hidden="true"></div>
+
+  <main class="gate" id="gate" hidden>
+    <form class="gate-card" id="gate-form" novalidate>
+      <header class="gate-head">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>Ry-rag</h1>
+      </header>
+      <p class="gate-lead">Sign in to keep your conversations.</p>
+
+      <label class="field">
+        <span>Name</span>
+        <input id="gate-name" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="gate-password" type="password" autocomplete="current-password" required>
+      </label>
+
+      <p class="form-error" id="gate-error" role="alert" hidden></p>
+
+      <button type="submit" class="primary" id="gate-submit">Sign in</button>
+      <button type="button" class="link" id="gate-guest">Continue as guest &rarr;</button>
+    </form>
+  </main>
+
+  <div class="app" id="app" data-sidebar="collapsed" hidden>
+    <aside class="sessions" id="sessions" aria-label="Agent, conversations and documents">
+      <header class="sessions-head">
+        <button type="button" class="sidebar-toggle icon-button" id="sidebar-toggle"
+                aria-controls="sessions" aria-expanded="false"
+                aria-label="Open sidebar" title="Open sidebar">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="none"
+                  stroke="currentColor" stroke-width="1.8"/>
+            <path class="sidebar-toggle-pane" d="M9.5 5v14" fill="none" stroke="currentColor"
+                  stroke-width="1.8"/>
+          </svg>
+        </button>
+        <h2>Chats</h2>
+        <button type="button" id="new-chat" class="ghost">+ new</button>
+      </header>
+
+      <nav class="sessions-rail" aria-label="Sidebar shortcuts">
+        <button type="button" class="icon-button" id="rail-new-chat"
+                aria-label="New chat" title="New chat">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor"
+                  stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="rail-chats"
+                aria-label="Show conversations" title="Conversations">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16h0a2 2 0 0 1-2-2z"
+                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="rail-documents"
+                aria-label="Show documents" title="Documents">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M13.5 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.5zM13.5 3.5v5h5M9 13h6M9 16.5h4"
+                  fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </nav>
+      <div class="sessions-body">
+        <ol class="session-list" id="session-list"></ol>
+        <div class="sessions-empty" id="sessions-empty">No conversations yet.</div>
+      </div>
+
+      <section class="knowledge" aria-label="Documents">
+        <header class="sessions-head">
+          <h2>Documents</h2>
+          <div class="knowledge-actions">
+            <button type="button" class="ghost" id="link-toggle"
+                    aria-expanded="false" aria-controls="link-form">+ link</button>
+            <label class="ghost upload" id="upload-label">
+              + upload
+              <input type="file" id="knowledge-file"
+                     accept=".txt,.md,.markdown,.text,.csv,.tsv,.json,.jsonl,.log,.rst,.xml,.yaml,.yml,.html,.htm,.pdf,.docx">
+            </label>
+          </div>
+        </header>
+        <form class="link-form" id="link-form" novalidate hidden>
+          <input id="link-url" type="url" inputmode="url" placeholder="https://…"
+                 autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address of a page or document">
+          <button type="submit" class="primary small" id="link-submit">Add</button>
+        </form>
+        <div class="usage" id="usage">
+          <div class="usage-bar"><span class="usage-fill" id="usage-fill"></span></div>
+          <span class="usage-text" id="usage-text"></span>
+        </div>
+        <p class="form-error knowledge-error" id="knowledge-error" role="alert" hidden></p>
+        <div class="knowledge-body">
+          <ol class="knowledge-list" id="knowledge-list"></ol>
+          <div class="knowledge-empty" id="knowledge-empty">No documents yet.</div>
+        </div>
+      </section>
+    </aside>
+
+    <main class="chat">
+      <header class="chat-head">
+        <button type="button" class="drawer-toggle ghost" id="drawer-toggle"
+                aria-controls="sessions" aria-expanded="false" aria-label="Show conversations">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>Ry-rag</h1>
+
+        <div class="account" id="account">
+          <button type="button" class="identity" id="identity"
+                  aria-haspopup="true" aria-expanded="false" aria-controls="account-menu"></button>
+          <div class="account-menu" id="account-menu" hidden>
+            <div class="account-who">
+              <span class="account-name" id="account-name"></span>
+              <span class="account-role">acting as <b id="account-role"></b></span>
+            </div>
+
+            <form class="account-switch" id="account-switch" novalidate hidden>
+              <label class="field">
+                <span>Password</span>
+                <input id="switch-password" type="password" autocomplete="current-password">
+              </label>
+              <p class="form-error" id="switch-error" role="alert" hidden></p>
+              <button type="submit" class="primary small" id="switch-submit"></button>
+            </form>
+
+            <button type="button" class="menu-item" id="menu-switch" hidden></button>
+            <button type="button" class="menu-item" id="menu-create-user" hidden>Create user&hellip;</button>
+            <button type="button" class="menu-item" id="menu-sign-in" hidden>Sign in to keep your chats</button>
+            <button type="button" class="menu-item danger" id="menu-sign-out" hidden>Sign out</button>
+          </div>
+        </div>
+
+        <span class="status" id="status" data-state="idle">idle</span>
+        <button type="button" class="trace-toggle ghost" id="trace-toggle"
+                aria-controls="trace" aria-expanded="false" aria-label="Show trace">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M5 6h14M8 12h11M11 18h8" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="messages" id="messages">
+        <div class="empty" id="empty">
+          <div class="orb" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p id="empty-title">Ask something that needs more than one step.</p>
+          <p class="hint" id="empty-hint">The pipeline plans it, splits it into tasks, runs a subagent per task, then merges the results.</p>
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+      </div>
+
+      <form class="composer" id="composer">
+        <button type="button" class="jump" id="jump" aria-label="Scroll to the latest message" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="composer-bar">
+          <fieldset class="agent-switch" id="agent-switch">
+            <legend>Agent for the next message</legend>
+            <label><input type="radio" name="agent" value="deep" checked><span>Deep agent</span></label>
+            <label><input type="radio" name="agent" value="rag"><span>RAG agent</span></label>
+          </fieldset>
+          <span class="composer-hint">Enter to send · Shift+Enter for a new line</span>
+        </div>
+        <div class="composer-row">
+          <textarea id="input" rows="1" placeholder="Ask anything…" autocomplete="off"
+                    aria-label="Message"></textarea>
+          <button type="submit" id="send" aria-label="Send">
+            <svg class="icon-send" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <svg class="icon-stop" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+      </form>
+    </main>
+
+    <aside class="trace" id="trace" aria-label="Trace">
+      <header class="trace-head">
+        <h2>Trace</h2>
+        <span class="trace-summary" id="trace-summary"></span>
+        <button type="button" id="clear" class="ghost">clear</button>
+      </header>
+      <div class="trace-body">
+        <ol class="events" id="events"></ol>
+        <div class="trace-empty" id="trace-empty">Nothing yet.</div>
+      </div>
+    </aside>
+
+    <div class="scrim" id="scrim" hidden></div>
+  </div>
+
+  <dialog class="modal" id="create-user-dialog" aria-labelledby="create-user-title">
+    <form class="modal-card" id="create-user-form" novalidate>
+      <h2 id="create-user-title">Create user</h2>
+      <label class="field">
+        <span>Name</span>
+        <input id="new-user-name" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="new-user-password" type="password" autocomplete="new-password" required>
+      </label>
+      <label class="field">
+        <span>Kind</span>
+        <select id="new-user-type">
+          <option value="user">user</option>
+          <option value="admin">admin</option>
+        </select>
+      </label>
+      <p class="form-error" id="create-user-error" role="alert" hidden></p>
+      <p class="form-ok" id="create-user-ok" role="status" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="create-user-cancel">close</button>
+        <button type="submit" class="primary small" id="create-user-submit">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/vendor/particles.min.js"></script>
+  <script src="/static/vendor/marked.umd.js"></script>
+  <script src="/static/vendor/purify.min.js"></script>
+  <script src="/static/js/background.js"></script>
+  <script src="/static/js/dom.js"></script>
+  <script src="/static/js/state.js"></script>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/gate.js"></script>
+  <script src="/static/js/account.js"></script>
+  <script src="/static/js/create_user.js"></script>
+  <script src="/static/js/conversations.js"></script>
+  <script src="/static/js/agent.js"></script>
+  <script src="/static/js/documents.js"></script>
+  <script src="/static/js/drawer.js"></script>
+  <script src="/static/js/sidebar.js"></script>
+  <script src="/static/js/trace.js"></script>
+  <script src="/static/js/messages.js"></script>
+  <script src="/static/js/chat.js"></script>
+  <script src="/static/js/main.js"></script>
+</body>
+</html>

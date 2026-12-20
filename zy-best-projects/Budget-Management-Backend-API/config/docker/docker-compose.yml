@@ -1,0 +1,9 @@
+version: '3.8'
+
+services:
+  config-validator:
+    build:
+      context: ..
+      dockerfile: config/docker/Dockerfile
+    env_file:
+      - ../.env
