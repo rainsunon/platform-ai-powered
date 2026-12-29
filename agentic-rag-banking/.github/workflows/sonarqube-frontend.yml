@@ -1,0 +1,60 @@
+name: SonarQube Frontend
+
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: true
+
+jobs:
+  sonarqube_frontend:
+    name: SonarQube Frontend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download frontend coverage
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: frontend-coverage-report
+          path: app/frontend/banking-web/coverage
+
+      - name: Verify and normalize LCOV paths
+        shell: bash
+        run: |
+          test -s app/frontend/banking-web/coverage/lcov.info
+          grep -q '^SF:' app/frontend/banking-web/coverage/lcov.info
+          node --input-type=module -e '
+            import { existsSync, readFileSync, writeFileSync } from "node:fs";
+            const root = "app/frontend/banking-web/";
+            const report = root + "coverage/lcov.info";
+            const normalized = readFileSync(report, "utf8").replace(/^SF:(.+)$/gm, (_, source) => {
+              const path = root + source.trim().replaceAll("\\", "/");
+              if (!existsSync(path)) throw new Error("Unresolved LCOV source: " + path);
+              return "SF:" + path;
+            });
+            writeFileSync(report, normalized);
+          '
+
+      - name: Cache SonarQube packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      - name: SonarQube Scan (Frontend)
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
+        with:
+          args: >
+            -Dproject.settings=sonar-project.frontend.properties
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_TYPESCRIPT }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

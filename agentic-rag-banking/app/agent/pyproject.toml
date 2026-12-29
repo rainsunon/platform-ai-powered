@@ -1,0 +1,53 @@
+[project]
+name = "banking-assistant-agent"
+version = "0.1.0"
+description = "Async FastAPI and LangGraph banking assistant with reviewed outreach"
+readme = "README.md"
+requires-python = ">=3.11"
+
+dependencies = [
+    "banking-shared",
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.34,<1",
+    "pydantic-settings>=2.8,<3",
+    "langgraph>=1.0,<2",
+    "langgraph-checkpoint-postgres>=3,<4",
+    "openai>=2,<3",
+    "fastmcp>=3.4,<4",
+    "redis>=6,<8",
+    "pgvector>=0.4,<1",
+    "psycopg[binary,pool]>=3.2,<4",
+    "sqlalchemy[asyncio]>=2.0,<3",
+    "langfuse>=3,<4",
+    "sentry-sdk>=2,<3",
+    "cryptography>=46,<52",
+    "httpx>=0.28,<1",
+]
+
+[tool.uv]
+prerelease = "allow"
+environments = ["sys_platform != 'emscripten'"]
+
+[tool.uv.sources]
+banking-shared = { path = "../business-api/shared", editable = true }
+
+[dependency-groups]
+dev = ["pytest==9.1.1", "pytest-asyncio==1.4.0", "aiosqlite>=0.21,<1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_test_loop_scope = "session"
+addopts = "-m 'not eval'"
+testpaths = ["tests/runtime"]
+markers = ["eval: model-backed evaluation; never selected by the default or offline CI runs"]
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+app = ["logging-*.yaml"]

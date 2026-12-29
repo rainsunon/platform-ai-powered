@@ -1,0 +1,50 @@
+name: Service CI
+
+on:
+  push:
+    branches: ["main", "develop", "feature/*", "refactor/*", "fix/*"]
+    paths:
+      - "app/business-api/service/**"
+      - "!app/business-api/service/**/*.md"
+      - "app/business-api/shared/**"
+      - "evals/datasets/design_safety.json"
+      - "evals/src/banking_evals/design_safety.py"
+      - ".github/workflows/ci-service.yml"
+      - ".github/actions/ci-python/**"
+  pull_request:
+    branches: ["main", "develop"]
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "app/business-api/service/**"
+      - "!app/business-api/service/**/*.md"
+      - "app/business-api/shared/**"
+      - "evals/datasets/design_safety.json"
+      - "evals/src/banking_evals/design_safety.py"
+      - ".github/workflows/ci-service.yml"
+      - ".github/actions/ci-python/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  build-and-test:
+    name: Build & Test (service)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/ci-python
+        with:
+          project-path: app/business-api/service
+          artifact-name: service-test-results
+          deployment-requirements: requirements.txt
+          run-tests: "true"
+      - name: Offline diagram contracts
+        working-directory: app/business-api/service
+        env:
+          OTEL_SDK_DISABLED: "true"
+        run: uv run --frozen --no-sync python ../../../evals/src/banking_evals/design_safety.py --dataset ../../../evals/datasets/design_safety.json

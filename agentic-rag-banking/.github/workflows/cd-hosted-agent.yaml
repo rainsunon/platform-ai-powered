@@ -1,0 +1,34 @@
+name: Deploy LangGraph Agent
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: Development
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Validate frozen replacement dependencies
+        working-directory: app/agent
+        run: |
+          uv sync --frozen
+          uv run --frozen python -m pytest tests/runtime -q
+      - name: Package source and shared package
+        working-directory: app/agent
+        run: |
+          python scripts/stage_shared.py prepare
+          trap 'python scripts/stage_shared.py clean' EXIT
+          zip -r /tmp/banking-agent.zip main.py pyproject.toml requirements.txt src bundled-shared -x '*__pycache__*' '*.egg-info/*'
+      - name: Deploy to the provisioned App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_AGENT_APP_NAME }}
+          package: /tmp/banking-agent.zip

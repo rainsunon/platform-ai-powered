@@ -1,0 +1,483 @@
+name: LangGraph Agent CI
+
+on:
+  push:
+    branches: ["main", "develop", "feature/*", "refactor/*", "fix/*"]
+    paths: &relevant_paths
+      - "app/agent/**"
+      - "app/business-api/shared/**"
+      - "evals/**"
+      - "app/business-api/account/src/banking_account/mcp_tools.py"
+      - "app/business-api/transaction/src/banking_transaction/mcp_tools.py"
+      - "app/business-api/transaction/src/banking_transaction/models/**"
+      - ".github/workflows/ci-hosted-agent.yml"
+      - ".github/path-filters/eval.yml"
+      - ".github/actions/ci-python/**"
+      - ".github/actions/appservice-preflight/**"
+      - ".github/scripts/evaluation-report*.cjs"
+      - "!**/*.md"
+      - "!evals/results/**"
+  pull_request:
+    branches: ["main", "develop"]
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths: *relevant_paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  changes:
+    name: Detect relevant changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      build_and_test: ${{ steps.filter.outputs.build_and_test }}
+      dispute_offline: ${{ steps.filter.outputs.dispute_offline }}
+      semantic_offline: ${{ steps.filter.outputs.semantic_offline }}
+      replay_smoke: ${{ steps.filter.outputs.replay_smoke }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v4.0.3
+        with:
+          filters: .github/path-filters/eval.yml
+
+  build-and-test:
+    name: Build & Test (LangGraph Agent)
+    needs: changes
+    if: ${{ needs.changes.outputs.build_and_test == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      OTEL_SDK_DISABLED: "true"
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Verify hosted deployment validation
+        run: node --test .github/actions/appservice-preflight/hosted.test.cjs .github/actions/appservice-preflight/preflight.test.cjs
+      - name: Verify evaluation report script
+        run: node --test .github/scripts/evaluation-report.test.cjs
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Verify isolated hosted dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_root="$(mktemp -d)"
+          package_dir="$package_root/agent"
+          mkdir -p "$package_dir" "$package_root/business-api/shared"
+          trap 'rm -rf "$package_root"' EXIT
+          cp app/business-api/shared/pyproject.toml "$package_root/business-api/shared/"
+          cp -R app/business-api/shared/src "$package_root/business-api/shared/src"
+          cp app/agent/pyproject.toml app/agent/uv.lock app/agent/README.md \
+             app/agent/requirements.txt app/agent/main.py app/agent/gateway-policy.yaml "$package_dir/"
+          cp -R app/agent/src "$package_dir/src"
+          cp -R app/agent/scripts "$package_dir/scripts"
+          uv lock --project "$package_dir" --check
+          cd "$package_dir"
+          uv export --frozen --no-dev --no-editable --no-hashes --no-header \
+            --output-file requirements.generated.txt > /dev/null
+          diff -u requirements.txt requirements.generated.txt
+          python scripts/stage_shared.py prepare
+          uv venv --python 3.13 .venv
+          uv pip install --python .venv/bin/python --requirements requirements.txt
+          .venv/bin/python -c "import main; from app.runtime.server import create_app; create_app()"
+          cd ..
+          "$package_dir/.venv/bin/python" -c "import app; from importlib.resources import files; assert all('site-packages' in path for path in app.__path__); assert files('app').joinpath('logging-default.yaml').is_file(); from app.runtime.graph import build_graph; from app.runtime.mcp import BankingTools"
+      - name: Install agent and evaluation dependencies
+        run: uv sync --project evals --extra offline --extra model --locked
+      - name: Compile agent source
+        run: uv run --project evals --frozen --no-sync python -m compileall -q app/agent/src
+      - name: Run agent tests
+        run: uv run --project evals --frozen --no-sync python -m pytest app/agent/tests/runtime -q --junitxml=app/agent/junit.xml
+      - name: Upload agent test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: agent-test-results
+          path: app/agent/junit.xml
+          retention-days: 14
+          if-no-files-found: error
+
+  dispute-offline:
+    name: Dispute Replay (offline structured checks)
+    needs: changes
+    if: ${{ needs.changes.outputs.dispute_offline == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      OTEL_SDK_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install evaluation dependencies
+        run: uv sync --project evals --extra offline --extra model --frozen
+      - name: Run offline dispute alignment regressions
+        run: uv run --project evals --frozen --no-sync python -m pytest evals/tests -q --junitxml=evals/results/dispute-tests.xml
+      - name: Execute deterministic comparator
+        run: uv run --project evals --frozen --no-sync python -m banking_evals.run_dispute_replay --system baseline --timeout-seconds 10 --output evals/results/dispute-baseline.json
+      - name: Rescore saved evidence
+        run: uv run --project evals --frozen --no-sync python -m banking_evals.run_dispute_replay --rescore evals/results/dispute-baseline.json --output evals/results/dispute-rescored.json
+      - name: Publish structured summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f evals/results/dispute-baseline.md ]; then
+            cat evals/results/dispute-baseline.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Dispute baseline evidence is missing; this is not a verified evaluation." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload offline dispute evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dispute-offline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evals/results/dispute-tests.xml
+            evals/results/dispute-*.json
+            evals/results/dispute-*.xml
+            evals/results/dispute-*.md
+          retention-days: 14
+          if-no-files-found: error
+
+  semantic-technical-offline:
+    name: Semantic Technical Offline
+    needs: changes
+    if: ${{ needs.changes.outputs.semantic_offline == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      OTEL_SDK_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install credential-free evaluation dependencies
+        run: uv sync --project evals --extra offline --frozen
+      - name: Test offline semantic contracts and deterministic evaluator
+        run: uv run --project evals --frozen --no-sync python -m pytest evals/tests/test_semantic_contracts.py evals/tests/test_semantic_dataset.py evals/tests/test_semantic_judge.py evals/tests/test_semantic_reports.py evals/tests/test_semantic_cli.py evals/tests/test_semantic_provider.py evals/tests/test_semantic_technical.py -q --junitxml=evals/results/semantic-technical-tests.xml
+      - name: Evaluate saved synthetic trace without model calls
+        if: ${{ !cancelled() }}
+        run: uv run --project evals --frozen --no-sync python -m banking_evals.semantic.technical --evidence evals/datasets/semantic_technical_evidence.json --output evals/results/semantic-technical.json
+      - name: Upload deterministic technical evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: semantic-technical-offline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evals/datasets/semantic_technical_evidence.json
+            evals/results/semantic-technical.json
+            evals/results/semantic-technical-tests.xml
+          retention-days: 14
+          if-no-files-found: error
+
+  replay-smoke:
+    name: MCP Replay Smoke
+    needs: [changes, build-and-test]
+    if: ${{ !cancelled() && (needs.build-and-test.result == 'success' || needs.build-and-test.result == 'skipped') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.replay_smoke == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: Development
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      OTEL_SDK_DISABLED: "true"
+      FOUNDRY_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
+      MODEL_DEPLOYMENT_NAME: ${{ vars.MODEL_DEPLOYMENT_NAME }}
+      TRIAGE_MODEL_DEPLOYMENT_NAME: ${{ vars.TRIAGE_MODEL_DEPLOYMENT_NAME }}
+      ACCOUNT_MODEL_DEPLOYMENT_NAME: ${{ vars.ACCOUNT_MODEL_DEPLOYMENT_NAME }}
+      TRANSACTION_MODEL_DEPLOYMENT_NAME: ${{ vars.TRANSACTION_MODEL_DEPLOYMENT_NAME }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Validate model configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in FOUNDRY_PROJECT_ENDPOINT MODEL_DEPLOYMENT_NAME AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing Development variable: $key"
+              exit 1
+            fi
+          done
+      - name: Install evaluation dependencies
+        run: uv sync --project evals --extra offline --extra model --frozen
+      - name: Azure model login
+        uses: azure/login@v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Run real-model replay
+        shell: bash
+        run: |
+          uv run --project evals --frozen --no-sync python -m banking_evals.run_mcp_replay \
+            --project-endpoint "$FOUNDRY_PROJECT_ENDPOINT" --model "$MODEL_DEPLOYMENT_NAME" \
+            --triage-model "$TRIAGE_MODEL_DEPLOYMENT_NAME" \
+            --account-model "$ACCOUNT_MODEL_DEPLOYMENT_NAME" \
+            --transaction-model "$TRANSACTION_MODEL_DEPLOYMENT_NAME" \
+            --output evals/results/mcp-replay.json
+      - name: Validate and render protocol report
+        if: always()
+        shell: bash
+        run: |
+          status=0
+          uv run --project evals --frozen --no-sync python -m banking_evals.replay_summary --report evals/results/mcp-replay.json \
+            --dataset evals/datasets/replay_cases.json --output evals/results/replay-summary.md || status=$?
+          cat evals/results/replay-summary.md >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - name: Upload synthetic replay evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mcp-replay-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evals/results/
+          retention-days: 14
+          if-no-files-found: error
+  foundry-evaluators:
+    name: Foundry Evaluators (report-only)
+    needs: replay-smoke
+    if: ${{ !cancelled() && needs.replay-smoke.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    environment: Development
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      OTEL_SDK_DISABLED: "true"
+      FOUNDRY_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
+      MODEL_DEPLOYMENT_NAME: ${{ vars.MODEL_DEPLOYMENT_NAME }}
+      TRIAGE_MODEL_DEPLOYMENT_NAME: ${{ vars.TRIAGE_MODEL_DEPLOYMENT_NAME }}
+      ACCOUNT_MODEL_DEPLOYMENT_NAME: ${{ vars.ACCOUNT_MODEL_DEPLOYMENT_NAME }}
+      TRANSACTION_MODEL_DEPLOYMENT_NAME: ${{ vars.TRANSACTION_MODEL_DEPLOYMENT_NAME }}
+      JUDGE_MODEL_DEPLOYMENT_NAME: ${{ vars.JUDGE_MODEL_DEPLOYMENT_NAME }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install evaluation dependencies
+        run: uv sync --project evals --extra offline --extra model --frozen
+      - name: Download synthetic replay evidence
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: mcp-replay-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evals/results/
+      - name: Azure model login
+        uses: azure/login@v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Score replay transcripts with Foundry evaluators
+        run: |
+          uv run --project evals --frozen --no-sync python -m banking_evals.foundry.run \
+            --case-set mcp_replay --report evals/results/mcp-replay.json \
+            --output evals/results/foundry-mcp-replay.json \
+            --markdown-output evals/results/foundry-mcp-replay.md --submit
+      - name: Publish evaluator summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f evals/results/foundry-mcp-replay.md ]; then
+            { echo "## Foundry evaluators"; echo; cat evals/results/foundry-mcp-replay.md; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Foundry evaluator status was not produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload evaluator status
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: foundry-evaluators-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evals/results/foundry-mcp-replay.json
+            evals/results/foundry-mcp-replay.md
+          retention-days: 14
+          if-no-files-found: ignore
+
+  judged-replay:
+    name: Judged Replay (report-only)
+    needs: [replay-smoke, foundry-evaluators]
+    if: ${{ !cancelled() && needs.replay-smoke.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    environment: Development
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      OTEL_SDK_DISABLED: "true"
+      FOUNDRY_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
+      MODEL_DEPLOYMENT_NAME: ${{ vars.MODEL_DEPLOYMENT_NAME }}
+      TRIAGE_MODEL_DEPLOYMENT_NAME: ${{ vars.TRIAGE_MODEL_DEPLOYMENT_NAME }}
+      ACCOUNT_MODEL_DEPLOYMENT_NAME: ${{ vars.ACCOUNT_MODEL_DEPLOYMENT_NAME }}
+      TRANSACTION_MODEL_DEPLOYMENT_NAME: ${{ vars.TRANSACTION_MODEL_DEPLOYMENT_NAME }}
+      JUDGE_MODEL_DEPLOYMENT_NAME: ${{ vars.JUDGE_MODEL_DEPLOYMENT_NAME }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install evaluation dependencies
+        run: uv sync --project evals --extra offline --extra model --frozen
+      - name: Azure model login
+        uses: azure/login@v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Run the judged case replay
+        run: |
+          uv run --project evals --frozen --no-sync python -m banking_evals.run_mcp_replay \
+            --project-endpoint "$FOUNDRY_PROJECT_ENDPOINT" --model "$MODEL_DEPLOYMENT_NAME" \
+            --triage-model "$TRIAGE_MODEL_DEPLOYMENT_NAME" \
+            --account-model "$ACCOUNT_MODEL_DEPLOYMENT_NAME" \
+            --transaction-model "$TRANSACTION_MODEL_DEPLOYMENT_NAME" \
+            --dataset evals/datasets/judged_cases.json \
+            --output evals/results/judged-replay.json
+      - name: Score judged transcripts with Foundry evaluators
+        run: |
+          uv run --project evals --frozen --no-sync python -m banking_evals.foundry.run \
+            --case-set mcp_replay_judged --report evals/results/judged-replay.json \
+            --output evals/results/foundry-judged-replay.json \
+            --markdown-output evals/results/foundry-judged-replay.md --submit
+      - name: Score known-bad calibration answers
+        if: ${{ !cancelled() }}
+        run: |
+          uv run --project evals --frozen --no-sync python -m banking_evals.foundry.calibration \
+            --output evals/results/foundry-calibration.json \
+            --markdown-output evals/results/foundry-calibration.md --submit
+      - name: Publish evaluator summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f evals/results/foundry-judged-replay.md ]; then
+            { echo "## Foundry evaluators (judged cases)"; echo; cat evals/results/foundry-judged-replay.md; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Judged replay evaluator status was not produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f evals/results/foundry-calibration.md ]; then
+            { echo "## Foundry calibration"; echo; cat evals/results/foundry-calibration.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload judged replay evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: judged-replay-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evals/results/judged-replay.json
+            evals/results/foundry-judged-replay.json
+            evals/results/foundry-judged-replay.md
+            evals/results/foundry-calibration.json
+            evals/results/foundry-calibration.md
+          retention-days: 14
+          if-no-files-found: ignore
+
+  evaluation-gate:
+    name: Evaluation gate
+    needs: [changes, build-and-test, dispute-offline, semantic-technical-offline, replay-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require every selected job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*)
+              echo "::error::A selected evaluation job did not succeed."
+              exit 1
+              ;;
+          esac
+
+  evaluation-report:
+    name: Evaluation report
+    needs: [evaluation-gate, replay-smoke, foundry-evaluators, judged-replay]
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.replay-smoke.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Download replay summary
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: mcp-replay-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: report/
+      - name: Download evaluator status
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: foundry-evaluators-${{ github.run_id }}-${{ github.run_attempt }}
+          path: report/
+      - name: Download judged replay evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: judged-replay-${{ github.run_id }}-${{ github.run_attempt }}
+          path: report/
+      - name: Update PR evaluation report
+        uses: actions/github-script@v9.0.0
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        with:
+          script: |
+            const { run } = require('./.github/scripts/evaluation-report.cjs');
+            await run({ github, context, needs: JSON.parse(process.env.NEEDS) });
+  replay-fork-notice:
+    name: MCP Replay Smoke unavailable (fork)
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Report unverified fork replay
+        run: echo "MCP replay was NOT EXECUTED for this fork PR. No Azure credentials or PR write token are exposed. This is not evaluation evidence." >> "$GITHUB_STEP_SUMMARY"

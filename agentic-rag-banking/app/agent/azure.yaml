@@ -1,0 +1,14 @@
+name: banking-langgraph-agent
+services:
+  agent:
+    resourceName: ${AZURE_AGENT_APP_NAME}
+    project: .
+    language: python
+    host: appservice
+    hooks:
+      prepackage:
+        shell: sh
+        run: python scripts/stage_shared.py prepare
+      postpackage:
+        shell: sh
+        run: python scripts/stage_shared.py clean

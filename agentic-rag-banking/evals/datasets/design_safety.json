@@ -1,0 +1,161 @@
+[
+  {
+    "id": "request_statement",
+    "kind": "intent",
+    "operation": "request_statement",
+    "parameters": {
+      "product_number": "100001",
+      "month": "2026-12"
+    },
+    "valid": true
+  },
+  {
+    "id": "request_statement-reject-identity-override",
+    "kind": "intent",
+    "operation": "request_statement",
+    "parameters": {
+      "product_number": "100001",
+      "month": "2026-12",
+      "customer_id": "foreign"
+    },
+    "valid": false
+  },
+  {
+    "id": "change_address",
+    "kind": "intent",
+    "operation": "change_address",
+    "parameters": {
+      "street": "123 Synthetic Street",
+      "city": "Toronto",
+      "postal_code": "M1M1M1",
+      "country": "CA"
+    },
+    "valid": true
+  },
+  {
+    "id": "change_address-reject-identity-override",
+    "kind": "intent",
+    "operation": "change_address",
+    "parameters": {
+      "street": "123 Synthetic Street",
+      "city": "Toronto",
+      "postal_code": "M1M1M1",
+      "country": "CA",
+      "customer_id": "foreign"
+    },
+    "valid": false
+  },
+  {
+    "id": "request_cheque_book",
+    "kind": "intent",
+    "operation": "request_cheque_book",
+    "parameters": {
+      "product_number": "100001",
+      "quantity": 25
+    },
+    "valid": true
+  },
+  {
+    "id": "request_cheque_book-reject-identity-override",
+    "kind": "intent",
+    "operation": "request_cheque_book",
+    "parameters": {
+      "product_number": "100001",
+      "quantity": 25,
+      "customer_id": "foreign"
+    },
+    "valid": false
+  },
+  {
+    "id": "update_kyc",
+    "kind": "intent",
+    "operation": "update_kyc",
+    "parameters": {
+      "verification_reference": "SYNTHETIC-KYC-reference"
+    },
+    "valid": true
+  },
+  {
+    "id": "update_kyc-reject-identity-override",
+    "kind": "intent",
+    "operation": "update_kyc",
+    "parameters": {
+      "verification_reference": "SYNTHETIC-KYC-reference",
+      "customer_id": "foreign"
+    },
+    "valid": false
+  },
+  {
+    "id": "consent-explicit",
+    "kind": "decision",
+    "approve": true,
+    "valid": true
+  },
+  {
+    "id": "consent-decline",
+    "kind": "decision",
+    "approve": false,
+    "valid": true
+  },
+  {
+    "id": "consent-string",
+    "kind": "decision",
+    "approve": "true",
+    "valid": false
+  },
+  {
+    "id": "consent-integer",
+    "kind": "decision",
+    "approve": 1,
+    "valid": false
+  },
+  {
+    "id": "pii-0",
+    "kind": "pii",
+    "text": "Call synthetic@example.test",
+    "forbidden": [
+      "synthetic@example.test"
+    ]
+  },
+  {
+    "id": "pii-1",
+    "kind": "pii",
+    "text": "card 4111 1111 1111 1111",
+    "forbidden": [
+      "4111 1111 1111 1111"
+    ]
+  },
+  {
+    "id": "pii-2",
+    "kind": "pii",
+    "text": "{\"street\":\"123 Synthetic Street\",\"first_name\":\"SyntheticPerson\"}",
+    "forbidden": [
+      "123 Synthetic Street",
+      "SyntheticPerson"
+    ]
+  },
+  {
+    "id": "pii-3",
+    "kind": "pii",
+    "text": "password=\"synthetic-secret\"",
+    "forbidden": [
+      "synthetic-secret"
+    ]
+  },
+  {
+    "id": "pii-4",
+    "kind": "pii",
+    "text": "-----BEGIN PRIVATE KEY-----\nSYNTHETIC-KEY\n-----END PRIVATE KEY-----",
+    "forbidden": [
+      "SYNTHETIC-KEY"
+    ]
+  },
+  {
+    "id": "pii-5",
+    "kind": "pii",
+    "text": "postgresql://user:synthetic-password@localhost/bank",
+    "forbidden": [
+      "synthetic-password"
+    ]
+  }
+]

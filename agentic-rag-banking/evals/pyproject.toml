@@ -1,0 +1,36 @@
+[project]
+name = "banking-evals"
+version = "0.1.0"
+description = "Synthetic banking evaluation contracts and offline scoring"
+requires-python = ">=3.11"
+dependencies = ["httpx==0.29.0", "pydantic>=2,<3", "mcp>=1.24,<3"]
+
+[project.optional-dependencies]
+design = ["banking-shared"]
+offline = ["pytest==9.1.1", "pytest-asyncio==1.4.0", "aiosqlite>=0.21,<1"]
+model = ["banking-assistant-agent"]
+
+[project.scripts]
+banking-dispute-replay = "banking_evals.run_dispute_replay:main"
+banking-mcp-replay = "banking_evals.run_mcp_replay:main"
+banking-held-out-eval = "banking_evals.run_held_out_eval:main"
+banking-foundry-eval = "banking_evals.foundry.run:main"
+
+[tool.uv]
+prerelease = "allow"
+
+[tool.uv.sources]
+banking-shared = { path = "../app/business-api/shared", editable = true }
+banking-assistant-agent = { path = "../app/agent", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "-m 'not eval'"
+markers = ["eval: model-backed evaluation; never selected by the default or offline CI runs"]
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"

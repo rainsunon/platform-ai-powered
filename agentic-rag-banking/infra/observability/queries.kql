@@ -1,0 +1,89 @@
+// Execution calls
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.execution.calls"
+| summarize Calls=sum(Sum) by bin(TimeGenerated, 5m), Kind=tostring(Properties["banking.operation"]), Outcome=tostring(Properties["banking.outcome"])
+| render timechart
+
+// Average execution latency in milliseconds
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.execution.duration"
+| summarize TotalSeconds=sum(Sum), Samples=sum(ItemCount) by bin(TimeGenerated, 5m), Agent=tostring(Properties["banking.name"]), Kind=tostring(Properties["banking.operation"])
+| extend MeanMilliseconds=1000.0*TotalSeconds/Samples
+| project-away TotalSeconds, Samples
+| render timechart
+
+// Provider token usage (cached input is a subset)
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.ai.tokens"
+| summarize Tokens=sum(Sum) by bin(TimeGenerated, 5m), Agent=tostring(Properties["banking.agent"]), TokenType=tostring(Properties["gen_ai.token.type"])
+| render timechart
+
+// Estimated AI cost in USD
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.ai.estimated_cost"
+| summarize EstimatedUSD=sum(Sum) by bin(TimeGenerated, 5m), Agent=tostring(Properties["banking.agent"]), Model=tostring(Properties["gen_ai.request.model"]), PriceVersion=tostring(Properties["banking.pricing.version"])
+| render timechart
+
+// Usage and pricing coverage
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.ai.usage"
+| summarize Inferences=sum(Sum) by Agent=tostring(Properties["banking.agent"]), Model=tostring(Properties["gen_ai.request.model"]), Status=tostring(Properties["banking.cost.status"])
+| order by Agent asc, Status asc
+
+// Guardrail, redaction and memory events
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.safety.events"
+| summarize Events=sum(Sum) by bin(TimeGenerated, 5m), Category=tostring(Properties["category"]), Outcome=tostring(Properties["outcome"])
+| render timechart
+
+// Prompt template versions
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.execution.calls" and tostring(Properties["banking.operation"]) == "agent"
+| summarize Calls=sum(Sum), LastSeen=max(TimeGenerated) by Agent=tostring(Properties["banking.name"]), TemplateVersion=tostring(Properties["banking.prompt.version"])
+| order by Agent asc, LastSeen desc
+
+// Average model-bound input size
+AppMetrics
+| where TimeGenerated > ago(24h) and Name == "banking.prompt.input_bytes"
+| summarize TotalBytes=sum(Sum), Samples=sum(ItemCount) by bin(TimeGenerated, 5m), Agent=tostring(Properties["banking.agent"])
+| extend MeanInputBytes=TotalBytes/Samples
+| project-away TotalBytes, Samples
+| render timechart
+
+// CPU utilization per visible host and process
+AppMetrics
+| where TimeGenerated > ago(24h) and Name in ("system.cpu.utilization", "process.cpu.utilization")
+| summarize TotalRatio=sum(Sum), Samples=sum(ItemCount) by bin(TimeGenerated, 5m), AppRoleName, AppRoleInstance, Name
+| extend Percent=100.0*TotalRatio/Samples
+| project-away TotalRatio, Samples
+| render timechart
+
+// Memory bytes per service instance
+AppMetrics
+| where TimeGenerated > ago(24h) and Name in ("process.memory.rss", "process.memory.virtual", "system.memory.available")
+| summarize TotalBytes=sum(Sum), Samples=sum(ItemCount) by bin(TimeGenerated, 5m), AppRoleName, AppRoleInstance, Name
+| extend Bytes=TotalBytes/Samples
+| project-away TotalBytes, Samples
+| render timechart
+
+// Memory and disk utilization
+AppMetrics
+| where TimeGenerated > ago(24h) and Name in ("system.memory.utilization", "system.disk.utilization")
+| summarize TotalRatio=sum(Sum), Samples=sum(ItemCount) by bin(TimeGenerated, 5m), AppRoleName, AppRoleInstance, Name
+| extend Percent=100.0*TotalRatio/Samples
+| project-away TotalRatio, Samples
+| render timechart
+
+// Disk free bytes, threads and file descriptors
+AppMetrics
+| where TimeGenerated > ago(24h) and Name in ("system.disk.free", "process.threads", "process.open_fds", "process.uptime")
+| summarize arg_max(TimeGenerated, *) by AppRoleName, AppRoleInstance, Name
+| project TimeGenerated, AppRoleName, AppRoleInstance, Name, Value=Sum/ItemCount
+| order by AppRoleName asc, Name asc
+
+// Recent correlated agent, model and tool spans
+AppDependencies
+| where TimeGenerated > ago(24h) and Name startswith "banking."
+| project TimeGenerated, AppRoleName, Name, DurationMs, OperationId, ParentId, Outcome=tostring(Properties["banking.outcome"])
+| order by TimeGenerated desc
+| take 100

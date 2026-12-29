@@ -1,0 +1,12 @@
+**/.venv
+**/node_modules
+**/.next
+**/.env*
+!**/.env.example
+**/logs
+**/__pycache__
+**/*.egg-info
+**/.pytest_cache
+**/coverage
+.azure
+plan

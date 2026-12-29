@@ -1,0 +1,30 @@
+# Architecture v2 gateway policy. Credentials and endpoint URLs stay in environment settings.
+version: 2
+agents:
+  triage_agent:
+    max_tokens_per_request: 8000
+    max_input_bytes: 256000
+  AccountAgent:
+    max_tokens_per_request: 8000
+    max_input_bytes: 256000
+  TransactionHistoryAgent:
+    max_tokens_per_request: 8000
+    max_input_bytes: 256000
+  ServiceAgent:
+    max_tokens_per_request: 8000
+    max_input_bytes: 256000
+    # Optional model override; it must support the existing tool-call protocol.
+    # provider: self-hosted
+    # model: your-bank-tool-capable-model
+    # Optional USD allocation: also configure GATEWAY_BUDGET_DB_PATH on persistent local storage.
+    # monthly_budget: 500
+    # reservation_usd: "0.10"
+
+    # Optional configured-price cost estimates, independent of monthly reservations.
+    # Replace these example rates with the approved rates for this exact model route.
+    # pricing:
+    #   version: your-approved-rate-card
+    #   input_usd_per_million: "2.00"
+    #   output_usd_per_million: "4.00"
+    #   cached_input_usd_per_million: "0.50"
+    #   cache_write_usd_per_million: "3.00"
